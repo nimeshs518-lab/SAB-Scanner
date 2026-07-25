@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>SAB Cricket Fiesta '26 - Check-In Scanner</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600;700&display=swap');
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    font-family: 'Oswald', Arial, sans-serif;
+    background: linear-gradient(160deg, #1a1a1a 0%, #000000 100%);
+    min-height: 100vh;
+    color: #ffffff;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 16px;
+  }
+
+  .header {
+    text-align: center;
+    margin-bottom: 12px;
+  }
+
+  .header .title {
+    color: #FFD54A;
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: 1px;
+  }
+
+  .header .subtitle {
+    color: #9fd48a;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 2px;
+    margin-top: 2px;
+  }
+
+  #reader {
+    width: 100%;
+    max-width: 380px;
+    border-radius: 14px;
+    overflow: hidden;
+    border: 2px solid rgba(255,255,255,0.15);
+  }
+
+  #reader video {
+    border-radius: 14px;
+  }
+
+  #config-box {
+    width: 100%;
+    max-width: 380px;
+    background: #ffffff;
+    color: #222;
+    border-radius: 10px;
+    padding: 16px;
+    margin-bottom: 12px;
+    font-family: Arial, sans-serif;
+    display: none;
+  }
+  #config-box.show { display: block; }
+  #config-box label { font-size: 12px; color: #555; display:block; margin-bottom: 4px; }
+  #config-box input {
+    width: 100%;
+    padding: 8px;
+    border-radius: 6px;
+    border: 1px solid #ccc;
+    font-size: 13px;
+    margin-bottom: 10px;
+    box-sizing: border-box;
+  }
+  #config-box button {
+    width: 100%;
+    padding: 10px;
+    border-radius: 6px;
+    border: none;
+    background: #1a1a1a;
+    color: #FFD54A;
+    font-weight: 600;
+    font-family: 'Oswald', Arial, sans-serif;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+
+  #result {
+    width: 100%;
+    max-width: 380px;
+    margin-top: 14px;
+    padding: 18px;
+    border-radius: 12px;
+    text-align: center;
+    display: none;
+  }
+  #result.show { display: block; }
+  #result.success { background: rgba(60, 180, 90, 0.15); border: 2px solid #3cb45a; }
+  #result.duplicate { background: rgba(230, 180, 40, 0.15); border: 2px solid #e6b428; }
+  #result.invalid { background: rgba(220, 60, 60, 0.15); border: 2px solid #dc3c3c; }
+
+  #result .status-icon { font-size: 34px; margin-bottom: 6px; }
+  #result .status-text { font-size: 16px; font-weight: 700; letter-spacing: 0.5px; margin-bottom: 4px; }
+  #result.success .status-text { color: #6fe08c; }
+  #result.duplicate .status-text { color: #f0c95a; }
+  #result.invalid .status-text { color: #f08a8a; }
+  #result .status-name { font-size: 13px; color: #cccccc; margin-bottom: 2px; }
+  #result .status-msg { font-size: 11px; color: #999999; }
+
+  .stats {
+    margin-top: 14px;
+    font-size: 11px;
+    color: #9fd48a;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+
+  .gear {
+    position: fixed;
+    top: 14px;
+    right: 14px;
+    font-size: 18px;
+    opacity: 0.5;
+    cursor: pointer;
+    background: none;
+    border: none;
+    color: #fff;
+  }
+
+  #scan-again {
+    margin-top: 10px;
+    width: 100%;
+    max-width: 380px;
+    padding: 10px;
+    border-radius: 8px;
+    border: none;
+    background: #FFD54A;
+    color: #1a1a1a;
+    font-weight: 700;
+    font-family: 'Oswald', Arial, sans-serif;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    display: none;
+  }
+  #scan-again.show { display: block; }
+</style>
+</head>
+<body>
+
+  <button class="gear" onclick="toggleConfig()">⚙️</button>
+
+  <div class="header">
+    <div class="title">🏏 SAB CRICKET FIESTA '26</div>
+    <div class="subtitle">Check-In Scanner</div>
+  </div>
+
+  <div id="config-box">
+    <label>Apps Script Web App URL (ends in /exec)</label>
+    <input id="webAppUrl" type="text" placeholder="https://script.google.com/macros/s/AKfycb.../exec">
+    <button onclick="saveConfig()">Save</button>
+  </div>
+
+  <div id="reader"></div>
+
+  <div id="result">
+    <div class="status-icon" id="statusIcon"></div>
+    <div class="status-text" id="statusText"></div>
+    <div class="status-name" id="statusName"></div>
+    <div class="status-msg" id="statusMsg"></div>
+  </div>
+
+  <button id="scan-again" onclick="resumeScanning()">Scan Next Ticket</button>
+
+  <div class="stats" id="stats">Checked in: 0</div>
+
+<script>
+  let webAppUrl = localStorage.getItem('sab_webapp_url') || '';
+  let checkedInCount = 0;
+  let scannerRunning = false;
+  let html5QrCode;
+
+  function toggleConfig() {
+    const box = document.getElementById('config-box');
+    document.getElementById('webAppUrl').value = webAppUrl;
+    box.classList.toggle('show');
+  }
+
+  function saveConfig() {
+    webAppUrl = document.getElementById('webAppUrl').value.trim();
+    localStorage.setItem('sab_webapp_url', webAppUrl);
+    document.getElementById('config-box').classList.remove('show');
+    if (!scannerRunning) startScanner();
+  }
+
+  function updateStats() {
+    document.getElementById('stats').textContent = 'Checked in: ' + checkedInCount;
+  }
+
+  async function onScanSuccess(decodedText) {
+    if (!scannerRunning) return; // avoid double-fires
+    scannerRunning = false;
+    html5QrCode.pause(true);
+
+    if (!webAppUrl) {
+      showResult('invalid', '⚠️', 'Not Configured', '', 'Set the Web App URL using the gear icon first.');
+      return;
+    }
+
+    // decodedText may be a plain ticket ID, or a full URL ending in ?id=TICKETID
+    let ticketId = decodedText;
+    try {
+      if (decodedText.includes('id=')) {
+        const url = new URL(decodedText);
+        ticketId = url.searchParams.get('id') || decodedText;
+      }
+    } catch (e) {
+      // not a URL, use as-is
+    }
+
+    showResult('checking', '⏳', 'Checking...', ticketId, '');
+
+    try {
+      const resp = await fetch(webAppUrl + '?id=' + encodeURIComponent(ticketId));
+      const data = await resp.json();
+
+      if (data.status === 'success') {
+        checkedInCount++;
+        updateStats();
+        showResult('success', '✅', 'Checked In', data.name || '', data.message || '');
+        beep(880);
+      } else if (data.status === 'duplicate') {
+        showResult('duplicate', '⚠️', 'Already Scanned', data.name || '', data.message || '');
+        beep(440);
+      } else {
+        showResult('invalid', '❌', 'Invalid Ticket', data.name || '', data.message || 'This ticket was not found.');
+        beep(220);
+      }
+    } catch (err) {
+      showResult('invalid', '❌', 'Connection Error', '', 'Could not reach the check-in server. Check your internet connection.');
+    }
+  }
+
+  function showResult(type, icon, text, name, msg) {
+    const result = document.getElementById('result');
+    result.className = 'show ' + (type === 'checking' ? '' : type);
+    document.getElementById('statusIcon').textContent = icon;
+    document.getElementById('statusText').textContent = text;
+    document.getElementById('statusName').textContent = name;
+    document.getElementById('statusMsg').textContent = msg;
+    document.getElementById('scan-again').className = type === 'checking' ? '' : 'show';
+  }
+
+  function resumeScanning() {
+    document.getElementById('result').className = '';
+    document.getElementById('scan-again').className = '';
+    scannerRunning = true;
+    html5QrCode.resume();
+  }
+
+  function beep(freq) {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.15, ctx.currentTime);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.15);
+    } catch (e) {}
+  }
+
+  function startScanner() {
+    html5QrCode = new Html5Qrcode("reader");
+    const config = { fps: 10, qrbox: { width: 240, height: 240 } };
+    html5QrCode.start({ facingMode: "environment" }, config, onScanSuccess)
+      .then(() => { scannerRunning = true; })
+      .catch(err => {
+        document.getElementById('reader').innerHTML =
+          '<p style="color:#f08a8a; text-align:center; padding:20px; font-family:Arial;">Camera access failed. Please allow camera permission and reload.</p>';
+      });
+  }
+
+  if (!webAppUrl) {
+    document.getElementById('config-box').classList.add('show');
+  }
+  startScanner();
+</script>
+
+</body>
+</html>
